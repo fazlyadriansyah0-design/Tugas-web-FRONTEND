@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="card">
+    <h2>Home</h2>
+    <form @submit.prevent="ubahData">
+      <div class="form-group">
+        <label for="username">Username:</label>
+        <input id="username" type="text" v-model.trim="username" autocomplete="username" required maxlength="50">
+      </div>
+      <div class="form-group">
+        <label for="password">Password baru (opsional):</label>
+        <input id="password" type="password" v-model="password" autocomplete="new-password" placeholder="Kosongkan jika tidak diubah">
+      </div>
+      <div class="button-group">
+        <button type="submit" class="btn-primary" :disabled="loading">
+          {{ loading ? 'Mengubah...' : 'Ubah' }}
+        </button>
+        <button type="button" class="btn-danger" @click="logout" :disabled="loading">Logout</button>
+      </div>
+    </form>
+    <p v-if="pesan" :class="['pesan', isError ? 'pesan-error' : 'pesan-sukses']">{{ pesan }}</p>
+  </div>
+
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script>
+    const { createApp, ref, onMounted } = Vue;
+
+    async function ambilJson(response) {
+      const text = await response.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(`Respons server bukan JSON (HTTP ${response.status}). Periksa Apache, PHP, dan alamat API.`);
+      }
+      return { response, data };
+    }
+
+    createApp({
+      setup() {
+        const username = ref('');
+        const password = ref('');
+        const pesan = ref('');
+        const isError = ref(false);
+        const loading = ref(false);
+
+        async function ambilProfil() {
+          try {
+            const response = await fetch('api_user.php', {
+              headers: { 'Accept': 'application/json' }
+            });
+            const result = await ambilJson(response);
+            if (!result.response.ok || !result.data.status) {
+              window.location.href = 'index.html';
+              return;
+            }
+            username.value = result.data.user.username;
+          } catch (error) {
+            window.location.href = 'index.html';
+          }
+        }
+
+        async function ubahData() {
+          loading.value = true;
+          pesan.value = '';
+          isError.value = false;
+          try {
+            const response = await fetch('api_user.php', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+              body: JSON.stringify({ username: username.value, password: password.value })
+            });
+            const result = await ambilJson(response);
+            if (!result.response.ok || !result.data.status) {
+              throw new Error(result.data.pesan || 'Gagal mengubah data.');
+            }
+            password.value = '';
+            pesan.value = result.data.pesan;
+          } catch (error) {
+            isError.value = true;
+            pesan.value = error.message || 'Terjadi kesalahan.';
+          } finally {
+            loading.value = false;
+          }
+        }
+
+        async function logout() {
+          loading.value = true;
+          try {
+            await fetch('api_logout.php', { method: 'POST' });
+          } finally {
+            window.location.href = 'index.html';
+          }
+        }
+
+        onMounted(ambilProfil);
+        return { username, password, pesan, isError, loading, ubahData, logout };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
